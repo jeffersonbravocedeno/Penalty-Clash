@@ -2,19 +2,11 @@ import { Scene } from 'phaser';
 import * as Phaser from 'phaser';
 import type { DailyLeaderboardEntry, DailyStatusResponse } from '../../shared/api';
 import { getDailyStatus } from '../services/dailyApi';
+import { defaultTeam, teams, type TeamConfig } from '../gameAssets';
+import { applyTextResolution, DEVICE_PIXEL_RATIO } from '../renderQuality';
 
 type MenuButton = { container: Phaser.GameObjects.Container; label: Phaser.GameObjects.Text };
-type Country = { name: string; flag: string; uniformColor: number };
-type CountryChoice = { country: Country; container: Phaser.GameObjects.Container; background: Phaser.GameObjects.Rectangle };
-
-const countries: Country[] = [
-  { name: 'Ecuador', flag: '🇪🇨', uniformColor: 0xf4c542 },
-  { name: 'Argentina', flag: '🇦🇷', uniformColor: 0x75c9f1 },
-  { name: 'Brasil', flag: '🇧🇷', uniformColor: 0x2fab63 },
-  { name: 'España', flag: '🇪🇸', uniformColor: 0xd94545 },
-  { name: 'Francia', flag: '🇫🇷', uniformColor: 0x3159b7 },
-  { name: 'Alemania', flag: '🇩🇪', uniformColor: 0x2f2f37 },
-];
+type CountryChoice = { country: TeamConfig; container: Phaser.GameObjects.Container; background: Phaser.GameObjects.Rectangle };
 
 export class MainMenu extends Scene {
   private stadium!: Phaser.GameObjects.Graphics;
@@ -29,7 +21,7 @@ export class MainMenu extends Scene {
   private playButton!: MenuButton;
   private leaderboardButton!: MenuButton;
   private countryChoices: CountryChoice[] = [];
-  private selectedCountry: Country = countries.find((country) => country.name === 'Ecuador') ?? { name: 'Ecuador', flag: '🇪🇨', uniformColor: 0xf4c542 };
+  private selectedCountry: TeamConfig = defaultTeam;
   private leaderboardOverlay?: Phaser.GameObjects.Rectangle;
   private leaderboardCard?: Phaser.GameObjects.Rectangle;
   private leaderboardTitle?: Phaser.GameObjects.Text;
@@ -41,6 +33,7 @@ export class MainMenu extends Scene {
   private leaderboardOpen = false;
   private status?: DailyStatusResponse;
   private resizeHandler?: (gameSize: Phaser.Structs.Size) => void;
+  private renderDebugText?: Phaser.GameObjects.Text;
 
   constructor() { super('MainMenu'); }
 
@@ -54,9 +47,10 @@ export class MainMenu extends Scene {
     this.countryTitle = this.createText('ELIGE TU PAÍS', 18, '#fff4ae');
     this.details = this.createText('5 penales  •  Apunta libremente  •  Una oportunidad diaria', 15, '#c7f3d2');
     this.statusText = this.createText('Cargando reto diario…', 15, '#d9f4ff');
-    this.countryChoices = countries.map((country) => this.createCountryChoice(country));
+    this.countryChoices = teams.map((country) => this.createCountryChoice(country));
     this.playButton = this.createButton('JUGAR', 0x19a866, () => this.startGame());
     this.leaderboardButton = this.createButton('CLASIFICACIÓN', 0x087bb5, () => this.openLeaderboard());
+    this.createRenderDebug();
     this.updateCountrySelection();
     this.resizeHandler = (gameSize) => this.layout(gameSize.width, gameSize.height);
     this.scale.on('resize', this.resizeHandler);
@@ -67,7 +61,12 @@ export class MainMenu extends Scene {
   }
 
   private startGame(): void {
-    this.scene.start('Game', { country: this.selectedCountry.name, uniformColor: this.selectedCountry.uniformColor });
+    this.scene.start('Game', {
+      countryId: this.selectedCountry.id,
+      countryName: this.selectedCountry.name,
+      flagKey: this.selectedCountry.flagKey,
+      teamColor: this.selectedCountry.color,
+    });
   }
 
   private async loadDailyStatus(): Promise<void> {
@@ -102,7 +101,7 @@ export class MainMenu extends Scene {
   }
 
   private createText(text: string, size: number, color: string): Phaser.GameObjects.Text {
-    return this.add.text(0, 0, text, { fontFamily: 'Arial, sans-serif', fontSize: size + 'px', fontStyle: 'bold', color, align: 'center', stroke: '#063153', strokeThickness: 4 }).setOrigin(0.5);
+    return applyTextResolution(this.add.text(0, 0, text, { fontFamily: 'Arial, sans-serif', fontSize: size + 'px', fontStyle: 'bold', color, align: 'center', stroke: '#063153', strokeThickness: 4 }).setOrigin(0.5));
   }
 
   private createButton(label: string, color: number, action: () => void): MenuButton {
@@ -115,9 +114,11 @@ export class MainMenu extends Scene {
     return { container, label: text };
   }
 
-  private createCountryChoice(country: Country): CountryChoice {
+  private createCountryChoice(country: TeamConfig): CountryChoice {
     const background = this.add.rectangle(0, 0, 154, 44, 0x0b4164).setStrokeStyle(2, 0x5bb7df);
-    const flag = this.add.text(-52, 0, country.flag, { fontSize: '20px' }).setOrigin(0.5);
+    const flag = this.textures.exists(country.flagKey)
+      ? this.add.image(-52, 0, country.flagKey).setDisplaySize(56, 35)
+      : this.add.rectangle(-52, 0, 56, 35, country.color).setStrokeStyle(1, 0xffffff);
     const label = this.createText(country.name, 14, '#ffffff').setPosition(18, 0);
     const container = this.add.container(0, 0, [background, flag, label]).setSize(154, 44).setInteractive({ useHandCursor: true });
     container.on('pointerdown', () => {
@@ -138,7 +139,8 @@ export class MainMenu extends Scene {
     if (this.leaderboardOpen) return;
     this.leaderboardOpen = true;
     this.setMenuInteractive(false);
-    const { width, height } = this.scale;
+    const width = this.scale.width;
+    const height = this.scale.height;
     this.leaderboardOverlay = this.add.rectangle(0, 0, width, height, 0x020b1a, 0.78).setOrigin(0).setInteractive();
     this.leaderboardOverlay.on('pointerdown', () => this.closeLeaderboard());
     this.leaderboardCard = this.add.rectangle(0, 0, 360, 430, 0x062742, 1).setStrokeStyle(3, 0x9be8ff).setInteractive();
@@ -188,21 +190,27 @@ export class MainMenu extends Scene {
 
   private layoutLeaderboard(width: number, height: number): void {
     if (!this.leaderboardOpen || !this.leaderboardOverlay || !this.leaderboardCard || !this.leaderboardTitle || !this.leaderboardDate || !this.leaderboardCloseButton) return;
-    const scale = Math.max(0.55, Math.min((width - 24) / 420, (height - 24) / 520, 1));
+    const portrait = height > width;
+    const baseScale = Math.max(0.55, Math.min((width - 24) / 420, (height - 24) / 520, 1));
+    const scale = portrait ? baseScale * 1.25 : baseScale;
     this.leaderboardOverlay.setDisplaySize(width, height);
-    this.leaderboardCard.setPosition(width / 2, height / 2).setScale(scale);
-    this.leaderboardTitle.setPosition(width / 2, height * 0.26).setScale(scale);
-    this.leaderboardDate.setPosition(width / 2, height * 0.31).setScale(scale);
-    const rowStart = height * 0.39;
-    const rowGap = Math.min(42, height * 0.06);
+    this.leaderboardCard.setPosition(width / 2, height / 2);
+    if (portrait) this.leaderboardCard.setDisplaySize(Math.min(width - 40, 650), Math.min(height - 80, 900));
+    else this.leaderboardCard.setScale(scale);
+    this.leaderboardTitle.setPosition(width / 2, height * (portrait ? 0.21 : 0.26)).setScale(scale);
+    this.leaderboardDate.setPosition(width / 2, height * (portrait ? 0.26 : 0.31)).setScale(scale);
+    const rowStart = height * (portrait ? 0.34 : 0.39);
+    const rowGap = portrait ? Math.min(58, height * 0.055) : Math.min(42, height * 0.06);
     this.leaderboardRows.forEach((row, index) => row.setPosition(width / 2, rowStart + index * rowGap).setScale(scale));
-    this.leaderboardCloseButton.container.setPosition(width / 2, height * 0.72).setScale(scale);
+    this.leaderboardCloseButton.container.setPosition(width / 2, height * (portrait ? 0.78 : 0.72)).setScale(scale);
   }
 
   private layout(width: number, height: number): void {
     this.cameras.resize(width, height);
+    this.cameras.main.setZoom(1).setScroll(0, 0);
+    const portrait = height > width;
     const compact = height < 650 || width < 600;
-    const scale = Math.max(0.56, Math.min(width / 1024, height / 860, 1));
+    const scale = portrait ? 1.3 : Math.max(0.56, Math.min(width / 1024, height / 860, 1));
     const goalWidth = Math.min(width * 0.7, 540);
     const goalHeight = Math.min(height * 0.18, 140);
     const goalY = height * (compact ? 0.89 : 0.88);
@@ -223,6 +231,38 @@ export class MainMenu extends Scene {
     this.leaderboardButton.container.setPosition(width / 2, height * 0.72).setScale(scale);
     this.details.setPosition(width / 2, height * 0.79).setScale(scale);
     this.layoutLeaderboard(width, height);
+    this.updateRenderDebug(width, height);
+  }
+
+  private createRenderDebug(): void {
+    if (new URLSearchParams(window.location.search).get('renderdebug') !== '1') return;
+    this.renderDebugText = this.createText('', 16, '#ffffff')
+      .setOrigin(0)
+      .setPadding(8)
+      .setBackgroundColor('rgba(2, 11, 26, 0.9)')
+      .setDepth(1000);
+  }
+
+  private updateRenderDebug(width: number, height: number): void {
+    if (!this.renderDebugText) return;
+    const bounds = this.game.canvas.getBoundingClientRect();
+    const ratioX = bounds.width > 0 ? this.game.canvas.width / bounds.width : 0;
+    const ratioY = bounds.height > 0 ? this.game.canvas.height / bounds.height : 0;
+    const renderer = this.game.renderer.type === Phaser.WEBGL ? 'WebGL' : 'Canvas';
+    this.renderDebugText.setPosition(10, 10).setText([
+      'DPR dispositivo: ' + window.devicePixelRatio,
+      'Resolución canvas: 1',
+      'Resolución texto: ' + DEVICE_PIXEL_RATIO,
+      'Lógico: ' + width + ' × ' + height,
+      'Buffer: ' + this.game.canvas.width + ' × ' + this.game.canvas.height,
+      'CSS: ' + Math.round(bounds.width) + ' × ' + Math.round(bounds.height),
+      'Ratio X: ' + ratioX.toFixed(2),
+      'Ratio Y: ' + ratioY.toFixed(2),
+      'Renderer: ' + renderer,
+      'Cámara: ' + this.cameras.main.width + ' × ' + this.cameras.main.height,
+      'Scale: ' + this.scale.width + ' × ' + this.scale.height,
+      'Orientación: ' + (height > width ? 'portrait' : 'landscape'),
+    ]);
   }
 
   private drawStadium(width: number, height: number): void {

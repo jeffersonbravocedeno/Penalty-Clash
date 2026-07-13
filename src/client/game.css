@@ -5,6 +5,12 @@ body {
   background-color: #0f0f0f;
 }
 
+html,
+body {
+  width: 100%;
+  height: 100%;
+}
+
 #app {
   width: 100%;
   height: 100vh;
@@ -14,4 +20,11 @@ body {
 #game-container {
   width: 100%;
   height: 100%;
+  padding: 0;
+  overflow: hidden;
+}
+
+#game-container canvas {
+  display: block;
+  image-rendering: auto;
 }

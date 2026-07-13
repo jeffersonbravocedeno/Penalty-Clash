@@ -2,6 +2,7 @@ import { Scene } from 'phaser';
 import * as Phaser from 'phaser';
 import type { DailyLeaderboardEntry, ShotResult } from '../../shared/api';
 import { submitDailyResult } from '../services/dailyApi';
+import { applyTextResolution, DEVICE_PIXEL_RATIO } from '../renderQuality';
 
 type GameOverData = { goals: number; shots: number; results: ShotResult[] };
 type Button = { container: Phaser.GameObjects.Container; label: Phaser.GameObjects.Text };
@@ -39,6 +40,7 @@ export class GameOver extends Scene {
   private copyMessageTimer?: Phaser.Time.TimerEvent;
   private temporaryTextarea?: HTMLTextAreaElement;
   private resizeHandler?: (gameSize: Phaser.Structs.Size) => void;
+  private renderDebugText?: Phaser.GameObjects.Text;
 
   constructor() { super('GameOver'); }
 
@@ -67,6 +69,7 @@ export class GameOver extends Scene {
     this.copyButton = this.createButton('COPIAR RESULTADO', 0x16875c, () => { void this.copyResult(); });
     this.playAgain = this.createButton('JUGAR DE NUEVO', 0x19a866, () => this.scene.start('Game'));
     this.mainMenu = this.createButton('MENÚ PRINCIPAL', 0x087bb5, () => this.scene.start('MainMenu'));
+    this.createRenderDebug();
     this.resizeHandler = (gameSize) => this.layout(gameSize.width, gameSize.height);
     this.scale.on('resize', this.resizeHandler);
     this.events.once('shutdown', this.cleanup, this);
@@ -107,7 +110,7 @@ export class GameOver extends Scene {
   }
 
   private createText(text: string, size: number, color: string): Phaser.GameObjects.Text {
-    return this.add.text(0, 0, text, { fontFamily: 'Arial, sans-serif', fontSize: size + 'px', fontStyle: 'bold', color, align: 'center', stroke: '#062742', strokeThickness: 4 }).setOrigin(0.5);
+    return applyTextResolution(this.add.text(0, 0, text, { fontFamily: 'Arial, sans-serif', fontSize: size + 'px', fontStyle: 'bold', color, align: 'center', stroke: '#062742', strokeThickness: 4 }).setOrigin(0.5));
   }
 
   private createButton(label: string, color: number, action: () => void): Button {
@@ -124,7 +127,8 @@ export class GameOver extends Scene {
     if (this.leaderboardOpen) return;
     this.leaderboardOpen = true;
     this.setMenuButtonsEnabled(false);
-    const { width, height } = this.scale;
+    const width = this.scale.width;
+    const height = this.scale.height;
     this.leaderboardOverlay = this.add.rectangle(0, 0, width, height, 0x020b1a, 0.8).setOrigin(0).setInteractive();
     this.leaderboardOverlay.on('pointerdown', () => this.closeLeaderboard());
     this.leaderboardCard = this.add.rectangle(0, 0, 440, 580, 0x062742, 1).setStrokeStyle(3, 0x9be8ff).setInteractive();
@@ -260,7 +264,8 @@ export class GameOver extends Scene {
 
   private layout(width: number, height: number): void {
     this.cameras.resize(width, height);
-    const scale = Math.max(0.55, Math.min(width / 1024, height / 900, 1));
+    this.cameras.main.setZoom(1).setScroll(0, 0);
+    const scale = height > width ? 1.35 : Math.max(0.55, Math.min(width / 1024, height / 900, 1));
     this.drawBackground(width, height);
     this.title.setPosition(width / 2, height * 0.08).setScale(scale);
     this.score.setPosition(width / 2, height * 0.16).setScale(scale);
@@ -273,24 +278,60 @@ export class GameOver extends Scene {
     const buttonY = [0.59, 0.69, 0.79, 0.89];
     [this.rankingButton, this.copyButton, this.playAgain, this.mainMenu].forEach((button, index) => button.container.setPosition(width / 2, height * (buttonY[index] ?? 0.89)).setScale(scale));
     this.layoutLeaderboard(width, height);
+    this.updateRenderDebug(width, height);
   }
 
   private layoutLeaderboard(width: number, height: number): void {
     if (!this.leaderboardOpen || !this.leaderboardOverlay || !this.leaderboardCard || !this.leaderboardTitle || !this.leaderboardDate || !this.leaderboardCloseButton) return;
-    const scale = Math.max(0.4, Math.min((width - 28) / 440, (height - 24) / 620, 1));
+    const portrait = height > width;
+    const baseScale = Math.max(0.4, Math.min((width - 28) / 440, (height - 24) / 620, 1));
+    const scale = portrait ? baseScale * 1.25 : baseScale;
     this.leaderboardOverlay.setDisplaySize(width, height);
-    this.leaderboardCard.setPosition(width / 2, height / 2).setScale(scale);
-    this.leaderboardTitle.setPosition(width / 2, height * 0.13).setScale(scale);
-    this.leaderboardDate.setPosition(width / 2, height * 0.18).setScale(scale);
-    const rowStart = height * 0.25;
-    const rowGap = Math.min(42, height * 0.058);
+    this.leaderboardCard.setPosition(width / 2, height / 2);
+    if (portrait) this.leaderboardCard.setDisplaySize(Math.min(width - 40, 650), height - 64);
+    else this.leaderboardCard.setScale(scale);
+    this.leaderboardTitle.setPosition(width / 2, height * (portrait ? 0.1 : 0.13)).setScale(scale);
+    this.leaderboardDate.setPosition(width / 2, height * (portrait ? 0.15 : 0.18)).setScale(scale);
+    const rowStart = height * (portrait ? 0.22 : 0.25);
+    const rowGap = portrait ? Math.min(64, height * 0.055) : Math.min(42, height * 0.058);
     this.leaderboardRows.forEach((row, index) => row.setPosition(width / 2, rowStart + index * rowGap).setScale(scale));
-    this.leaderboardCloseButton.container.setPosition(width / 2, height * 0.87).setScale(scale);
+    this.leaderboardCloseButton.container.setPosition(width / 2, height * (portrait ? 0.91 : 0.87)).setScale(scale);
   }
 
   private drawBackground(width: number, height: number): void {
     this.background.clear().fillGradientStyle(0x061d3b, 0x061d3b, 0x16875c, 0x16875c, 1).fillRect(0, 0, width, height);
     this.background.fillStyle(0xffffff, 0.1).fillCircle(width * 0.14, height * 0.1, 55).fillCircle(width * 0.86, height * 0.1, 55);
+  }
+
+  private createRenderDebug(): void {
+    if (new URLSearchParams(window.location.search).get('renderdebug') !== '1') return;
+    this.renderDebugText = this.createText('', 16, '#ffffff')
+      .setOrigin(0)
+      .setPadding(8)
+      .setBackgroundColor('rgba(2, 11, 26, 0.9)')
+      .setDepth(1000);
+  }
+
+  private updateRenderDebug(width: number, height: number): void {
+    if (!this.renderDebugText) return;
+    const bounds = this.game.canvas.getBoundingClientRect();
+    const ratioX = bounds.width > 0 ? this.game.canvas.width / bounds.width : 0;
+    const ratioY = bounds.height > 0 ? this.game.canvas.height / bounds.height : 0;
+    const renderer = this.game.renderer.type === Phaser.WEBGL ? 'WebGL' : 'Canvas';
+    this.renderDebugText.setPosition(10, 10).setText([
+      'DPR dispositivo: ' + window.devicePixelRatio,
+      'Resolución canvas: 1',
+      'Resolución texto: ' + DEVICE_PIXEL_RATIO,
+      'Lógico: ' + width + ' × ' + height,
+      'Buffer: ' + this.game.canvas.width + ' × ' + this.game.canvas.height,
+      'CSS: ' + Math.round(bounds.width) + ' × ' + Math.round(bounds.height),
+      'Ratio X: ' + ratioX.toFixed(2),
+      'Ratio Y: ' + ratioY.toFixed(2),
+      'Renderer: ' + renderer,
+      'Cámara: ' + this.cameras.main.width + ' × ' + this.cameras.main.height,
+      'Scale: ' + this.scale.width + ' × ' + this.scale.height,
+      'Orientación: ' + (height > width ? 'portrait' : 'landscape'),
+    ]);
   }
 
   private cleanup(): void {

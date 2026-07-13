@@ -1,11 +1,20 @@
 import { Scene } from 'phaser';
+import * as Phaser from 'phaser';
+import { gameAssets } from '../gameAssets';
 
 export class Preloader extends Scene {
+  private loadCompleted = false;
+  private transitionStarted = false;
+  private progressHandler?: (progress: number) => void;
+  private loadErrorHandler?: (file: Phaser.Loader.File) => void;
+
   constructor() {
     super('Preloader');
   }
 
   init() {
+    this.loadCompleted = false;
+    this.transitionStarted = false;
     //  We loaded this image in our Boot Scene, so we can display it here
     this.add.image(512, 384, 'background');
 
@@ -16,24 +25,73 @@ export class Preloader extends Scene {
     const bar = this.add.rectangle(512 - 230, 384, 4, 28, 0xffffff);
 
     //  Use the 'progress' event emitted by the LoaderPlugin to update the loading bar
-    this.load.on('progress', (progress: number) => {
+    this.progressHandler = (progress: number) => {
       //  Update the progress bar (our bar is 464px wide, so 100% = 464px)
       bar.width = 4 + 460 * progress;
-    });
+    };
+    this.load.on('progress', this.progressHandler);
   }
 
   preload() {
-    //  Load the assets for the game - Replace with your own assets
-    this.load.setPath('../assets');
+    this.load.once('complete', this.handleLoadComplete, this);
+    this.loadErrorHandler = (file) => console.error('[assets] failed', file.key, file.src);
+    this.load.on('loaderror', this.loadErrorHandler);
 
-    this.load.image('logo', 'logo.png');
+    this.load.image('logo', '../assets/logo.png');
+    this.loadStadiumBackgrounds();
+    Object.values(gameAssets)
+      .filter((asset) => asset.key !== gameAssets.stadiumPenaltyDesktop.key && asset.key !== gameAssets.stadiumPenaltyMobile.key)
+      .forEach((asset) => {
+      console.info('[assets] loading', asset.key, asset.url);
+      this.load.image(asset.key, asset.url);
+      });
   }
 
   create() {
-    //  When all the assets have loaded, it's often worth creating global objects here that the rest of the game can use.
-    //  For example, you can define global animations here, so we can use them in other scenes.
+    if (!this.loadCompleted) {
+      console.error('[assets] Preloader create reached before complete');
+      return;
+    }
+    this.startMainMenu();
+  }
 
-    //  Move to the MainMenu. You could also swap this for a Scene Transition, such as a camera fade.
+  private handleLoadComplete(): void {
+    this.loadCompleted = true;
+    console.info('[assets] complete');
+    this.removeLoaderListeners();
+    console.info('[assets] stadium desktop:', this.textures.exists(gameAssets.stadiumPenaltyDesktop.key));
+    console.info('[assets] stadium mobile:', this.textures.exists(gameAssets.stadiumPenaltyMobile.key));
+    const essentialKeys = [
+      gameAssets.stadiumPenaltyDesktop.key,
+      gameAssets.stadiumPenaltyMobile.key,
+      gameAssets.goalkeeperIdle.key,
+      gameAssets.soccerBall.key,
+      gameAssets.crosshair.key,
+      gameAssets.flagPortugal.key,
+    ];
+    essentialKeys.forEach((key) => {
+      if (!this.textures.exists(key)) console.error('[assets] missing texture', key);
+    });
+  }
+
+  private startMainMenu(): void {
+    if (this.transitionStarted) return;
+    this.transitionStarted = true;
     this.scene.start('MainMenu');
+  }
+
+  private loadStadiumBackgrounds(): void {
+    const stadiumAssets = [gameAssets.stadiumPenaltyDesktop, gameAssets.stadiumPenaltyMobile];
+    stadiumAssets.forEach((asset) => {
+      console.info('[assets] loading', asset.key, asset.url);
+      this.load.image(asset.key, asset.url);
+    });
+  }
+
+  private removeLoaderListeners(): void {
+    if (this.progressHandler) this.load.off('progress', this.progressHandler);
+    if (this.loadErrorHandler) this.load.off('loaderror', this.loadErrorHandler);
+    delete this.progressHandler;
+    delete this.loadErrorHandler;
   }
 }
