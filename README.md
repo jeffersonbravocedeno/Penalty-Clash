@@ -1,30 +1,90 @@
-## Devvit Phaser Starter
+# Penalty Clash
 
-A starter to build web applications on Reddit's developer platform
+## Descripción
 
-- [Devvit](https://developers.reddit.com/): A way to build and deploy immersive games on Reddit
-- [Vite](https://vite.dev/): For compiling the webView
-- [Phaser](https://phaser.io/): 2D game engine
-- [Hono](https://hono.dev/): For backend logic
-- [TypeScript](https://www.typescriptlang.org/): For type safety
+Penalty Clash es un juego diario de penales para Reddit, creado con Devvit Web y Phaser. Cada partida propone cinco disparos con apuntado libre mediante mouse o toque.
 
-## Getting Started
+## Gancho para Reddit
 
-> Make sure you have Node 22 downloaded on your machine before running!
+El primer resultado de cada usuario autenticado en el día cuenta para la clasificación diaria Top 10. Las partidas posteriores son prácticas, por lo que se puede seguir mejorando sin reemplazar el resultado registrado. La identidad se obtiene desde Reddit y el resultado puede copiarse para compartirlo en comentarios.
 
-1. Run `npm create devvit@latest --template=phaser`
-2. Go through the installation wizard. You will need to create a Reddit account and connect it to Reddit developers
-3. Copy the command on the success page into your terminal
+## Cómo jugar
 
-## Commands
+1. Elige una selección.
+2. Pulsa **JUGAR RETO** o **PRACTICAR**.
+3. Apunta dentro del arco.
+4. Haz clic o toca para disparar.
+5. Completa los cinco penales.
+6. Consulta la clasificación y comparte tu resultado.
 
-- `npm run dev`: Starts a development server where you can develop your application live on Reddit.
-- `npm run build`: Builds your client and server projects
-- `npm run deploy`: Uploads a new version of your app
-- `npm run launch`: Publishes your app for review
-- `npm run login`: Logs your CLI into Reddit
-- `npm run type-check`: Type checks, lints, and prettifies your app
+## Funcionalidades
 
-## Credits
+- Seis selecciones: Portugal, Argentina, Brasil, España, Francia y Alemania.
+- Apuntado libre dentro del arco.
+- Portero que reacciona a zonas altas, medias y bajas.
+- Cinco disparos por partida.
+- Reto diario con resultado inicial persistente.
+- Clasificación diaria Top 10 mediante Redis de Devvit.
+- Modo invitado sin persistencia.
+- Modo práctica después del primer resultado diario.
+- Modal de clasificación y copia de resultado para comentarios.
+- Diseño responsive para móvil y escritorio.
 
-Thanks to the Phaser team for [providing a great template](https://github.com/phaserjs/template-vite-ts)!
+## Tecnologías
+
+- Reddit Devvit Web
+- Phaser
+- TypeScript
+- Vite
+- Redis de Devvit
+- Hono
+
+## Arquitectura
+
+- `src/client`: interfaz Phaser, splash inline, servicios de cliente y recursos del juego.
+- `src/server`: endpoints HTTP y lógica de integración con Devvit.
+- `src/shared`: contratos TypeScript compartidos entre cliente y servidor.
+
+Escenas principales:
+
+- `Boot`
+- `Preloader`
+- `MainMenu`
+- `Game`
+- `GameOver`
+
+## Modelo de datos diario
+
+El servidor mantiene una clasificación diaria, un intento por usuario y el nombre visible asociado. El primer intento válido del día se registra de forma atómica; las claves diarias tienen una expiración aproximada de 90 días. El cliente recibe posiciones, nombres visibles y goles, nunca identificadores internos.
+
+## Desarrollo local y playtest
+
+```bash
+npm install
+npm run dev
+npm run type-check
+npm run lint
+npm run build
+```
+
+## Pruebas
+
+Las validaciones automáticas incluyen comprobación de tipos, lint y build. Las pruebas manuales deben cubrir el apuntado táctil y con mouse, las cinco rondas, los modales de clasificación, la copia de resultado, el flujo de invitado y el primer resultado diario seguido de una práctica.
+
+## Privacidad y seguridad
+
+- No utiliza cuentas externas.
+- La identidad se obtiene del contexto de Reddit en el servidor.
+- No expone `userId` al cliente.
+- No acepta username enviado por el cliente.
+- Los invitados pueden jugar sin que su resultado se guarde.
+
+## Limitaciones conocidas
+
+- El reto diario se calcula en UTC.
+- Los empates siguen el orden estable entregado por Redis.
+- La persistencia y la clasificación requieren Reddit y Redis de Devvit disponibles.
+
+## Autor o equipo
+
+Desarrollado para Reddit Games with a Hook.

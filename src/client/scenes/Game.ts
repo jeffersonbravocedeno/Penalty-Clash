@@ -46,7 +46,7 @@ const legacyPenaltyBackground: PenaltyBackgroundLayout = {
   ballStartX: 0.5,
   ballStartY: 837 / 1080,
 };
-type GameData = {
+export type GameData = {
   countryId?: TeamConfig['id'];
   countryName?: string;
   flagKey?: string;
@@ -330,7 +330,15 @@ export class Game extends Scene {
     this.updateInterface();
     this.time.delayedCall(1050, () => {
       if (this.shots === 5) {
-        this.scene.start('GameOver', { goals: this.goals, shots: 5, results: this.results });
+        this.scene.start('GameOver', {
+          goals: this.goals,
+          shots: 5,
+          results: this.results,
+          countryId: this.team.id,
+          countryName: this.team.name,
+          flagKey: this.team.flagKey,
+          teamColor: this.team.color,
+        });
         return;
       }
       this.resetPlayers();

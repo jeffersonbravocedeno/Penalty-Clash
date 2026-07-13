@@ -37,13 +37,11 @@ export class Preloader extends Scene {
     this.loadErrorHandler = (file) => console.error('[assets] failed', file.key, file.src);
     this.load.on('loaderror', this.loadErrorHandler);
 
-    this.load.image('logo', '../assets/logo.png');
     this.loadStadiumBackgrounds();
     Object.values(gameAssets)
       .filter((asset) => asset.key !== gameAssets.stadiumPenaltyDesktop.key && asset.key !== gameAssets.stadiumPenaltyMobile.key)
       .forEach((asset) => {
-      console.info('[assets] loading', asset.key, asset.url);
-      this.load.image(asset.key, asset.url);
+        this.load.image(asset.key, asset.url);
       });
   }
 
@@ -57,16 +55,12 @@ export class Preloader extends Scene {
 
   private handleLoadComplete(): void {
     this.loadCompleted = true;
-    console.info('[assets] complete');
     this.removeLoaderListeners();
-    console.info('[assets] stadium desktop:', this.textures.exists(gameAssets.stadiumPenaltyDesktop.key));
-    console.info('[assets] stadium mobile:', this.textures.exists(gameAssets.stadiumPenaltyMobile.key));
     const essentialKeys = [
       gameAssets.stadiumPenaltyDesktop.key,
       gameAssets.stadiumPenaltyMobile.key,
       gameAssets.goalkeeperIdle.key,
       gameAssets.soccerBall.key,
-      gameAssets.crosshair.key,
       gameAssets.flagPortugal.key,
     ];
     essentialKeys.forEach((key) => {
@@ -83,7 +77,6 @@ export class Preloader extends Scene {
   private loadStadiumBackgrounds(): void {
     const stadiumAssets = [gameAssets.stadiumPenaltyDesktop, gameAssets.stadiumPenaltyMobile];
     stadiumAssets.forEach((asset) => {
-      console.info('[assets] loading', asset.key, asset.url);
       this.load.image(asset.key, asset.url);
     });
   }

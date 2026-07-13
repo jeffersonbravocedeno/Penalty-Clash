@@ -8,11 +8,7 @@ export type TeamConfig = {
 const stadiumPenaltyDesktopUrl = new URL('./assets/game/stadium-penalty-desktop.png', import.meta.url).href;
 const stadiumPenaltyMobileUrl = new URL('./assets/game/stadium-penalty-mobile.png', import.meta.url).href;
 const goalkeeperIdleUrl = new URL('./assets/game/goalkeeper-idle.png', import.meta.url).href;
-const goalkeeperLeftUrl = new URL('./assets/game/goalkeeper-left.png', import.meta.url).href;
-const goalkeeperRightUrl = new URL('./assets/game/goalkeeper-right.png', import.meta.url).href;
 const soccerBallUrl = new URL('./assets/game/soccer-ball.png', import.meta.url).href;
-const playerForegroundUrl = new URL('./assets/game/player-foreground.png', import.meta.url).href;
-const crosshairUrl = new URL('./assets/game/crosshair.png', import.meta.url).href;
 const flagPortugalUrl = new URL('./assets/game/flag-portugal.png', import.meta.url).href;
 const flagArgentinaUrl = new URL('./assets/game/flag-argentina.png', import.meta.url).href;
 const flagBrazilUrl = new URL('./assets/game/flag-brazil.png', import.meta.url).href;
@@ -24,11 +20,7 @@ export const gameAssets = {
   stadiumPenaltyDesktop: { key: 'stadium-penalty-desktop', url: stadiumPenaltyDesktopUrl },
   stadiumPenaltyMobile: { key: 'stadium-penalty-mobile', url: stadiumPenaltyMobileUrl },
   goalkeeperIdle: { key: 'goalkeeper-idle', url: goalkeeperIdleUrl },
-  goalkeeperLeft: { key: 'goalkeeper-left', url: goalkeeperLeftUrl },
-  goalkeeperRight: { key: 'goalkeeper-right', url: goalkeeperRightUrl },
   soccerBall: { key: 'soccer-ball', url: soccerBallUrl },
-  playerForeground: { key: 'player-foreground', url: playerForegroundUrl },
-  crosshair: { key: 'crosshair', url: crosshairUrl },
   flagPortugal: { key: 'flag-portugal', url: flagPortugalUrl },
   flagArgentina: { key: 'flag-argentina', url: flagArgentinaUrl },
   flagBrazil: { key: 'flag-brazil', url: flagBrazilUrl },

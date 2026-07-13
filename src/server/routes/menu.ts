@@ -16,10 +16,10 @@ menu.post('/post-create', async (c) => {
       200
     );
   } catch (error) {
-    console.error(`Error creating post: ${error}`);
+    console.error('No se pudo crear la publicación de Penalty Clash', error);
     return c.json<UiResponse>(
       {
-        showToast: 'Failed to create post',
+        showToast: 'No se pudo crear la publicación de Penalty Clash.',
       },
       400
     );

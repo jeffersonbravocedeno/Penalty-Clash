@@ -3,8 +3,9 @@ import * as Phaser from 'phaser';
 import type { DailyLeaderboardEntry, ShotResult } from '../../shared/api';
 import { submitDailyResult } from '../services/dailyApi';
 import { applyTextResolution, DEVICE_PIXEL_RATIO } from '../renderQuality';
+import type { GameData } from './Game';
 
-type GameOverData = { goals: number; shots: number; results: ShotResult[] };
+type GameOverData = { goals: number; shots: number; results: ShotResult[] } & GameData;
 type Button = { container: Phaser.GameObjects.Container; label: Phaser.GameObjects.Text };
 type SaveState = 'pending' | 'accepted' | 'practice' | 'guest' | 'error';
 
@@ -41,6 +42,7 @@ export class GameOver extends Scene {
   private temporaryTextarea?: HTMLTextAreaElement;
   private resizeHandler?: (gameSize: Phaser.Structs.Size) => void;
   private renderDebugText?: Phaser.GameObjects.Text;
+  private gameData: GameData = {};
 
   constructor() { super('GameOver'); }
 
@@ -55,6 +57,7 @@ export class GameOver extends Scene {
     this.leaderboardEntries = [];
     this.leaderboardError = false;
     this.copyInProgress = false;
+    this.gameData = this.getGameData(data);
   }
 
   create(): void {
@@ -67,8 +70,9 @@ export class GameOver extends Scene {
     this.resultIcons = this.results.map((result) => this.createText(result === 'goal' ? '●' : '✕', 36, result === 'goal' ? '#62e889' : '#ff7b70'));
     this.rankingButton = this.createButton('TOP 10', 0x087bb5, () => this.openLeaderboard());
     this.copyButton = this.createButton('COPIAR RESULTADO', 0x16875c, () => { void this.copyResult(); });
-    this.playAgain = this.createButton('JUGAR DE NUEVO', 0x19a866, () => this.scene.start('Game'));
+    this.playAgain = this.createButton('JUGAR DE NUEVO', 0x19a866, () => this.scene.start('Game', this.gameData));
     this.mainMenu = this.createButton('MENÚ PRINCIPAL', 0x087bb5, () => this.scene.start('MainMenu'));
+    this.updateCopyButton();
     this.createRenderDebug();
     this.resizeHandler = (gameSize) => this.layout(gameSize.width, gameSize.height);
     this.scale.on('resize', this.resizeHandler);
@@ -107,10 +111,20 @@ export class GameOver extends Scene {
       this.refreshLeaderboardRows();
       this.saveStatus.setText('NO SE PUDO GUARDAR\nPuedes seguir jugando').setColor('#ffb9ae');
     }
+    this.updateCopyButton();
   }
 
   private createText(text: string, size: number, color: string): Phaser.GameObjects.Text {
     return applyTextResolution(this.add.text(0, 0, text, { fontFamily: 'Arial, sans-serif', fontSize: size + 'px', fontStyle: 'bold', color, align: 'center', stroke: '#062742', strokeThickness: 4 }).setOrigin(0.5));
+  }
+
+  private getGameData(data: GameOverData): GameData {
+    const gameData: GameData = {};
+    if (data.countryId !== undefined) gameData.countryId = data.countryId;
+    if (data.countryName !== undefined) gameData.countryName = data.countryName;
+    if (data.flagKey !== undefined) gameData.flagKey = data.flagKey;
+    if (data.teamColor !== undefined) gameData.teamColor = data.teamColor;
+    return gameData;
   }
 
   private createButton(label: string, color: number, action: () => void): Button {
@@ -181,17 +195,24 @@ export class GameOver extends Scene {
   }
 
   private setMenuButtonsEnabled(enabled: boolean): void {
-    const buttons = [this.rankingButton, this.copyButton, this.playAgain, this.mainMenu];
+    const buttons = [this.rankingButton, this.playAgain, this.mainMenu];
     buttons.forEach((button) => {
       if (enabled) button.container.setInteractive({ useHandCursor: true });
       else button.container.disableInteractive();
     });
+    this.updateCopyButton();
+  }
+
+  private updateCopyButton(): void {
+    const enabled = this.saveState !== 'pending' && !this.copyInProgress && !this.leaderboardOpen;
+    if (enabled) this.copyButton.container.setInteractive({ useHandCursor: true });
+    else this.copyButton.container.disableInteractive();
   }
 
   private buildShareText(): string {
     const indicators = this.results.map((result) => result === 'goal' ? '🟢' : '🔴').join(' ');
     const lines = ['⚽ CHOQUE DE PENALTIS'];
-    if (this.saveState === 'practice' || this.saveState === 'pending' || this.saveState === 'error') {
+    if (this.saveState === 'practice') {
       lines.push('Práctica: ' + this.goals + '/' + this.shots, '', indicators);
       if (this.dailyScore !== null) lines.push('', 'Mi resultado diario: ' + this.dailyScore + '/' + this.shots);
       else lines.push('', 'Modo práctica');
@@ -206,7 +227,7 @@ export class GameOver extends Scene {
   }
 
   private async copyResult(): Promise<void> {
-    if (this.copyInProgress) return;
+    if (this.copyInProgress || this.saveState === 'pending') return;
     this.copyInProgress = true;
     this.copyButton.container.disableInteractive();
     const text = this.buildShareText();
@@ -222,7 +243,7 @@ export class GameOver extends Scene {
     if (!copied) copied = this.copyWithTextarea(text);
     this.showCopyMessage(copied);
     this.copyInProgress = false;
-    if (!this.leaderboardOpen) this.copyButton.container.setInteractive({ useHandCursor: true });
+    this.updateCopyButton();
   }
 
   private copyWithTextarea(text: string): boolean {
