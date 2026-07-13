@@ -11,7 +11,6 @@ type StoredAttempt = {
 type DailyKeys = {
   leaderboard: string;
   attempts: string;
-  usernames: string;
 };
 
 type DailySnapshot = {
@@ -26,14 +25,14 @@ type SubmissionOutcome = DailySnapshot & {
 };
 
 const KEY_PREFIX = 'penalty:daily';
-const USERNAMES_KEY = 'penalty:usernames';
-const RETENTION_SECONDS = 90 * 24 * 60 * 60;
+const LEGACY_USERNAMES_KEY = 'penalty:usernames';
+const RETENTION_DAYS = 30;
+const RETENTION_SECONDS = RETENTION_DAYS * 24 * 60 * 60;
 const MAX_TRANSACTION_ATTEMPTS = 3;
 
 const getDailyKeys = (date: string): DailyKeys => ({
   leaderboard: `${KEY_PREFIX}:${date}:leaderboard`,
   attempts: `${KEY_PREFIX}:${date}:attempts`,
-  usernames: USERNAMES_KEY,
 });
 
 export const getUtcDate = (): string => new Date().toISOString().slice(0, 10);
@@ -76,7 +75,7 @@ export const submitDailyAttempt = async (params: {
     await transaction.multi();
     await transaction.hSet(keys.attempts, { [params.userId]: JSON.stringify(attempt) });
     await transaction.zAdd(keys.leaderboard, { member: params.userId, score: params.score });
-    await transaction.hSet(keys.usernames, { [params.userId]: params.username });
+    await transaction.del(LEGACY_USERNAMES_KEY);
     await transaction.expire(keys.attempts, RETENTION_SECONDS);
     await transaction.expire(keys.leaderboard, RETENTION_SECONDS);
     const responses: unknown[] = await transaction.exec();
@@ -92,13 +91,19 @@ export const submitDailyAttempt = async (params: {
 
 const getLeaderboard = async (keys: DailyKeys, currentUserId?: string): Promise<DailyLeaderboardEntry[]> => {
   const entries = await redis.zRange(keys.leaderboard, 0, 9, { by: 'rank', reverse: true });
-  const usernames = await Promise.all(entries.map((entry) => redis.hGet(keys.usernames, entry.member)));
-  return entries.map((entry, index) => ({
-    rank: index + 1,
-    username: usernames[index] ?? 'Jugador',
-    goals: entry.score,
-    isCurrentUser: entry.member === currentUserId,
-  }));
+  const rawAttempts = await Promise.all(entries.map((entry) => redis.hGet(keys.attempts, entry.member)));
+
+  return entries.map((entry, index) => {
+    const rawAttempt = rawAttempts[index];
+    const attempt = rawAttempt ? parseStoredAttempt(rawAttempt) : undefined;
+
+    return {
+      rank: index + 1,
+      username: attempt?.username ?? 'Jugador',
+      goals: entry.score,
+      isCurrentUser: entry.member === currentUserId,
+    };
+  });
 };
 
 const getRank = async (leaderboardKey: string, userId: string): Promise<number | null> => {
