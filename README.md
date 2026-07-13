@@ -4,9 +4,15 @@
 
 Penalty Clash es un juego diario de penales para Reddit, creado con Devvit Web y Phaser. Cada partida propone cinco disparos con apuntado libre mediante mouse o toque.
 
-## Gancho para Reddit
+## Integración con Reddit
 
-El primer resultado de cada usuario autenticado en el día cuenta para la clasificación diaria Top 10. Las partidas posteriores son prácticas, por lo que se puede seguir mejorando sin reemplazar el resultado registrado. La identidad se obtiene desde Reddit y el resultado puede copiarse para compartirlo en comentarios.
+El primer resultado de cada usuario autenticado durante el día se registra en
+la clasificación Top 10. Las partidas posteriores funcionan como práctica y no
+reemplazan la puntuación original.
+
+La identidad del jugador se obtiene directamente desde el contexto de Reddit,
+sin solicitar cuentas externas. Al finalizar, el resultado puede copiarse para
+compartirlo en los comentarios.
 
 ## Cómo jugar
 
@@ -55,7 +61,13 @@ Escenas principales:
 
 ## Modelo de datos diario
 
-El servidor mantiene una clasificación diaria, un intento por usuario y el nombre visible asociado. El primer intento válido del día se registra de forma atómica; las claves diarias tienen una expiración aproximada de 90 días. El cliente recibe posiciones, nombres visibles y goles, nunca identificadores internos.
+El servidor mantiene una clasificación diaria, un intento por usuario y el
+nombre visible asociado. El primer intento válido del día se registra de forma
+atómica.
+
+Los datos diarios almacenados en Redis tienen una expiración aproximada de
+30 días. El cliente recibe únicamente posiciones, nombres visibles y goles;
+nunca identificadores internos.
 
 ## Desarrollo local y playtest
 
@@ -85,6 +97,13 @@ Las validaciones automáticas incluyen comprobación de tipos, lint y build. Las
 - Los empates siguen el orden estable entregado por Redis.
 - La persistencia y la clasificación requieren Reddit y Redis de Devvit disponibles.
 
+
+## Soporte
+
+Los errores o problemas de funcionamiento pueden reportarse mediante Modmail
+en la comunidad oficial de Penalty Clash.
+
+
 ## Autor o equipo
 
-Desarrollado para Reddit Games with a Hook.
+Desarrollado para la hackatón **Reddit Games with a Hook**.
