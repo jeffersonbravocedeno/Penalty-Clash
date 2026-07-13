@@ -1,7 +1,7 @@
 import { Scene } from 'phaser';
 import * as Phaser from 'phaser';
-import type { DailyStatusResponse } from '../../shared/api';
-import { getDailyStatus, leaderboardLines } from '../services/dailyApi';
+import type { DailyLeaderboardEntry, DailyStatusResponse } from '../../shared/api';
+import { getDailyStatus } from '../services/dailyApi';
 
 type MenuButton = { container: Phaser.GameObjects.Container; label: Phaser.GameObjects.Text };
 
@@ -16,8 +16,15 @@ export class MainMenu extends Scene {
   private statusText!: Phaser.GameObjects.Text;
   private playButton!: MenuButton;
   private leaderboardButton!: MenuButton;
-  private leaderboardPanel!: Phaser.GameObjects.Container;
-  private leaderboardText!: Phaser.GameObjects.Text;
+  private leaderboardOverlay?: Phaser.GameObjects.Rectangle;
+  private leaderboardCard?: Phaser.GameObjects.Rectangle;
+  private leaderboardTitle?: Phaser.GameObjects.Text;
+  private leaderboardDate?: Phaser.GameObjects.Text;
+  private leaderboardRows: Phaser.GameObjects.Text[] = [];
+  private leaderboardCloseButton?: MenuButton;
+  private leaderboardEntries: DailyLeaderboardEntry[] = [];
+  private leaderboardError = false;
+  private leaderboardOpen = false;
   private status?: DailyStatusResponse;
   private resizeHandler?: (gameSize: Phaser.Structs.Size) => void;
 
@@ -33,10 +40,7 @@ export class MainMenu extends Scene {
     this.details = this.createText('5 penales  •  3 zonas de disparo  •  Una oportunidad diaria', 16, '#c7f3d2');
     this.statusText = this.createText('Cargando reto diario…', 16, '#d9f4ff');
     this.playButton = this.createButton('JUGAR', 0x19a866, () => this.scene.start('Game'));
-    this.leaderboardButton = this.createButton('CLASIFICACIÓN', 0x087bb5, () => this.toggleLeaderboard());
-    this.leaderboardPanel = this.createLeaderboardPanel();
-    this.leaderboardText = this.createText('Cargando clasificación…', 15, '#ffffff');
-    this.leaderboardPanel.add(this.leaderboardText);
+    this.leaderboardButton = this.createButton('CLASIFICACIÓN', 0x087bb5, () => this.openLeaderboard());
 
     this.resizeHandler = (gameSize) => this.layout(gameSize.width, gameSize.height);
     this.scale.on('resize', this.resizeHandler);
@@ -52,15 +56,15 @@ export class MainMenu extends Scene {
       this.updateDailyText();
     } catch (error) {
       console.warn('No se pudo cargar el reto diario', error);
+      this.leaderboardError = true;
       this.statusText.setText('Reto diario no disponible. Puedes jugar igualmente.');
-      this.leaderboardText.setText('La clasificación no está disponible ahora.');
     }
   }
 
   private updateDailyText(): void {
     const status = this.status;
     if (!status) return;
-    this.leaderboardText.setText(leaderboardLines(status.leaderboard, 5));
+    this.leaderboardEntries = status.leaderboard;
     if (!status.loggedIn) {
       this.statusText.setText('Juega como invitado\nInicia sesión para guardar tu resultado');
       this.playButton.label.setText('JUGAR');
@@ -90,13 +94,68 @@ export class MainMenu extends Scene {
     return { container, label: text };
   }
 
-  private createLeaderboardPanel(): Phaser.GameObjects.Container {
-    const background = this.add.rectangle(0, 0, 310, 170, 0x062742, 0.94).setStrokeStyle(2, 0x91ddff);
-    const heading = this.createText('TOP 5 DE HOY', 18, '#b9f4ff').setPosition(0, -62);
-    return this.add.container(0, 0, [background, heading]).setVisible(false);
+  private openLeaderboard(): void {
+    if (this.leaderboardOpen) return;
+    this.leaderboardOpen = true;
+    this.playButton.container.disableInteractive();
+    this.leaderboardButton.container.disableInteractive();
+
+    const { width, height } = this.scale;
+    this.leaderboardOverlay = this.add.rectangle(0, 0, width, height, 0x020b1a, 0.78).setOrigin(0).setInteractive();
+    this.leaderboardOverlay.on('pointerdown', () => this.closeLeaderboard());
+    this.leaderboardCard = this.add.rectangle(0, 0, 360, 430, 0x062742, 1).setStrokeStyle(3, 0x9be8ff).setInteractive();
+    this.leaderboardCard.on('pointerdown', (_pointer: Phaser.Input.Pointer, _localX: number, _localY: number, event: Phaser.Types.Input.EventData) => event.stopPropagation());
+    this.leaderboardTitle = this.createText('CLASIFICACIÓN DE HOY', 23, '#ffffff');
+    this.leaderboardDate = this.createText('RETO DIARIO', 16, '#a9e5ff');
+    this.leaderboardRows = this.createLeaderboardRows();
+    this.leaderboardCloseButton = this.createButton('CERRAR', 0x087bb5, () => this.closeLeaderboard());
+    this.layoutLeaderboard(width, height);
   }
 
-  private toggleLeaderboard(): void { this.leaderboardPanel.setVisible(!this.leaderboardPanel.visible); }
+  private createLeaderboardRows(): Phaser.GameObjects.Text[] {
+    if (this.leaderboardError) return [this.createText('No se pudo cargar la clasificación', 17, '#ffffff')];
+    if (this.leaderboardEntries.length === 0) {
+      return [this.createText('Todavía no hay resultados hoy\n¡Sé el primero en jugar!', 17, '#ffffff')];
+    }
+    return this.leaderboardEntries.slice(0, 5).map((entry) => {
+      const goalsLabel = entry.goals === 1 ? '1 gol' : String(entry.goals) + ' goles';
+      const currentLabel = entry.isCurrentUser ? '  TÚ' : '';
+      const row = '#' + entry.rank + '  u/' + entry.username + '     ' + goalsLabel + currentLabel;
+      return this.createText(row, 17, entry.isCurrentUser ? '#b9ffd0' : '#ffffff').setOrigin(0.5);
+    });
+  }
+
+  private closeLeaderboard(): void {
+    if (!this.leaderboardOpen) return;
+    this.leaderboardOpen = false;
+    this.leaderboardOverlay?.destroy();
+    this.leaderboardCard?.destroy();
+    this.leaderboardTitle?.destroy();
+    this.leaderboardDate?.destroy();
+    this.leaderboardRows.forEach((row) => row.destroy());
+    this.leaderboardCloseButton?.container.destroy();
+    delete this.leaderboardOverlay;
+    delete this.leaderboardCard;
+    delete this.leaderboardTitle;
+    delete this.leaderboardDate;
+    delete this.leaderboardCloseButton;
+    this.leaderboardRows = [];
+    this.playButton.container.setInteractive({ useHandCursor: true });
+    this.leaderboardButton.container.setInteractive({ useHandCursor: true });
+  }
+
+  private layoutLeaderboard(width: number, height: number): void {
+    if (!this.leaderboardOpen || !this.leaderboardOverlay || !this.leaderboardCard || !this.leaderboardTitle || !this.leaderboardDate || !this.leaderboardCloseButton) return;
+    const scale = Math.max(0.65, Math.min(width / 520, height / 620, 1));
+    this.leaderboardOverlay.setDisplaySize(width, height);
+    this.leaderboardCard.setPosition(width / 2, height / 2).setScale(scale);
+    this.leaderboardTitle.setPosition(width / 2, height * 0.27).setScale(scale);
+    this.leaderboardDate.setPosition(width / 2, height * 0.32).setScale(scale);
+    const rowStart = height * 0.39;
+    const rowGap = Math.min(45, height * 0.065);
+    this.leaderboardRows.forEach((row, index) => row.setPosition(width / 2, rowStart + index * rowGap).setScale(scale));
+    this.leaderboardCloseButton.container.setPosition(width / 2, height * 0.72).setScale(scale);
+  }
 
   private layout(width: number, height: number): void {
     this.cameras.resize(width, height);
@@ -115,8 +174,7 @@ export class MainMenu extends Scene {
     this.statusText.setPosition(width / 2, height * 0.45).setScale(scale);
     this.leaderboardButton.container.setPosition(width / 2, height * 0.56).setScale(scale);
     this.details.setPosition(width / 2, height * 0.64).setScale(scale);
-    this.leaderboardPanel.setPosition(width / 2, height * 0.46).setScale(scale);
-    this.leaderboardText.setPosition(0, 15);
+    this.layoutLeaderboard(width, height);
   }
 
   private drawStadium(width: number, height: number): void {
